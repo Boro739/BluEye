@@ -1,0 +1,67 @@
+##################################
+#   GENERAL (cualquier proyecto) #
+##################################
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage/
+
+###############################
+#   Node.js (OLD BACKEND)     #
+###############################
+backend/node_modules/
+backend/dist/
+backend/*.log
+
+# Variables y credenciales locales
+backend/.env
+backend/.env.*
+backend/credentials/
+backend/**/firebase-*.json
+
+###############################
+#   Python FastAPI (BACKEND)  #
+###############################
+backend-python/venv/
+backend-python/__pycache__/
+backend-python/**/__pycache__/
+backend-python/**/*.pyc
+backend-python/.env
+backend-python/.env.*
+backend-python/credentials/
+backend-python/**/firebase-*.json
+
+###############################
+#   REACT NATIVE / EXPO (FE)  #
+###############################
+frontend/node_modules/
+frontend/.expo/
+frontend/.expo-shared/
+frontend/android/
+frontend/ios/
+frontend/web-build/
+frontend/dist/
+frontend/*.log
+frontend/.env
+
+# EAS & build artifacts
+*.apk
+*.aab
+*.ipa
+
+##########################
+#   TYPESCRIPT TEMP      #
+##########################
+*.tsbuildinfo
+
+##########################
+#   MAC / WINDOWS        #
+##########################
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
