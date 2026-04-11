@@ -1,0 +1,471 @@
+{
+  "info": {
+    "name": "BluEye API",
+    "description": "Colección de BluEye backend-python. Flujo: register → login (captura token) → /me → alerts → sos → chat → push-token → siat.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "base_url", "value": "http://localhost:8000"},
+    {"key": "api_key",  "value": "YOUR_NOTIF_API_KEY"},
+    {"key": "token",    "value": ""},
+    {"key": "user_id",  "value": ""},
+    {"key": "sos_id",   "value": ""},
+    {"key": "room_id",  "value": ""},
+    {"key": "push_token_val", "value": "ExponentPushToken[test123]"}
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "App health",
+          "request": {"method": "GET", "url": "{{base_url}}/health"},
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('status OK', () => pm.expect(pm.response.json().status).to.eql('OK'));"
+          ]}}]
+        },
+        {
+          "name": "DB health",
+          "request": {"method": "GET", "url": "{{base_url}}/health-db"},
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('db reachable', () => pm.expect(pm.response.json().db).to.eql('reachable'));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/auth/register",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"name\":\"Test User\",\"email\":\"test@blueeye.com\",\"password\":\"password123\",\"city\":\"Cancún\",\"lat\":21.1619,\"lon\":-86.8515}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('201 or 409', () => pm.expect([201,409]).to.include(pm.response.code));",
+            "if (pm.response.code === 201) { pm.collectionVariables.set('user_id', pm.response.json().id); }"
+          ]}}]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/auth/login",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\":\"test@blueeye.com\",\"password\":\"password123\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "const json = pm.response.json();",
+            "pm.test('has token', () => pm.expect(json).to.have.property('access_token'));",
+            "pm.collectionVariables.set('token', json.access_token);"
+          ]}}]
+        },
+        {
+          "name": "Login wrong password → 401",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/auth/login",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\":\"test@blueeye.com\",\"password\":\"wrongpass\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 401', () => pm.response.to.have.status(401));"
+          ]}}]
+        },
+        {
+          "name": "Me (profile)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/auth/me",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('has email', () => pm.expect(pm.response.json()).to.have.property('email'));",
+            "pm.collectionVariables.set('user_id', pm.response.json().id);"
+          ]}}]
+        },
+        {
+          "name": "Me (no token) → 401",
+          "request": {"method": "GET", "url": "{{base_url}}/api/v1/auth/me"},
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 401', () => pm.response.to.have.status(401));"
+          ]}}]
+        },
+        {
+          "name": "Update Me (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/v1/auth/me",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"city\":\"Mérida\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Users (admin)",
+      "item": [
+        {
+          "name": "List users (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/users?limit=10&offset=0",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or 403', () => pm.expect([200,403]).to.include(pm.response.code));"
+          ]}}]
+        },
+        {
+          "name": "Get my user",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/users/{{user_id}}",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "List users (no auth) → 401",
+          "request": {"method": "GET", "url": "{{base_url}}/api/v1/users"},
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 401', () => pm.response.to.have.status(401));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Alerts",
+      "item": [
+        {
+          "name": "List alerts",
+          "request": {"method": "GET", "url": "{{base_url}}/api/v1/alerts?limit=10"},
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('is array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+          ]}}]
+        },
+        {
+          "name": "Active alerts + my SIAT (auth)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/alerts/active",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "Create alert (admin via API key)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/alerts",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "X-API-Key", "value": "{{api_key}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"level\":3,\"score\":65,\"title\":\"Alerta SIAT-CT Amarillo\",\"short\":\"Ciclón tropical a 350 km.\",\"lat\":21.16,\"lon\":-86.85,\"factors\":[\"vientos 120km/h\",\"ETA 18h\"],\"recommendations\":[\"Preparar kit\",\"Atento a boletines\"]}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));",
+            "pm.test('has id', () => pm.expect(pm.response.json()).to.have.property('id'));"
+          ]}}]
+        },
+        {
+          "name": "Create alert (no api key) → 422",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/alerts",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"level\":1,\"score\":1,\"title\":\"x\",\"short\":\"x\",\"lat\":0,\"lon\":0}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('401/422', () => pm.expect([401,422]).to.include(pm.response.code));"
+          ]}}]
+        },
+        {
+          "name": "Weather alerts (OpenWeather)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/alerts/weather?lat=21.16&lon=-86.85",
+            "header": [{"key": "X-API-Key", "value": "{{api_key}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or rate-limited', () => pm.expect([200,401,402,429,502]).to.include(pm.response.code));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "SIAT-CT",
+      "item": [
+        {
+          "name": "Run SIAT cycle",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/siat/run-cycle",
+            "header": [{"key": "X-API-Key", "value": "{{api_key}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "const json = pm.response.json();",
+            "pm.test('has cyclones_found', () => pm.expect(json).to.have.property('cyclones_found'));",
+            "pm.test('has users_evaluated', () => pm.expect(json).to.have.property('users_evaluated'));",
+            "pm.test('has notifications_sent', () => pm.expect(json).to.have.property('notifications_sent'));"
+          ]}}]
+        },
+        {
+          "name": "SIAT status for user",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/siat/status/{{user_id}}",
+            "header": [{"key": "X-API-Key", "value": "{{api_key}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or 404', () => pm.expect([200,404]).to.include(pm.response.code));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "SOS",
+      "item": [
+        {
+          "name": "Trigger SOS",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/sos",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"lat\":21.1619,\"lon\":-86.8515,\"message\":\"Necesito ayuda, estoy en la playa norte\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));",
+            "const json = pm.response.json();",
+            "pm.test('status active', () => pm.expect(json.status).to.eql('active'));",
+            "pm.collectionVariables.set('sos_id', json.id);"
+          ]}}]
+        },
+        {
+          "name": "Trigger SOS (no auth) → 401",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/sos",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"lat\":0,\"lon\":0}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 401', () => pm.response.to.have.status(401));"
+          ]}}]
+        },
+        {
+          "name": "My SOS events",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/sos/me",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('is array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+          ]}}]
+        },
+        {
+          "name": "List all SOS (active)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/sos?status=active",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "Resolve SOS",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/v1/sos/{{sos_id}}/resolve",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"status\":\"resolved\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or 404', () => pm.expect([200,404]).to.include(pm.response.code));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "item": [
+        {
+          "name": "Create room",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/chat/rooms",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"name\":\"Sala Cancún\",\"type\":\"group\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('room_id', pm.response.json().id);"
+          ]}}]
+        },
+        {
+          "name": "My rooms",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/chat/rooms",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        },
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/chat/rooms/{{room_id}}/messages",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"body\":\"Hola, ¿alguien en la zona?\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));"
+          ]}}]
+        },
+        {
+          "name": "Get messages",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/chat/rooms/{{room_id}}/messages",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}]
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Push Notifications",
+      "item": [
+        {
+          "name": "Register push token (authenticated)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/push-token",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"token\":\"{{push_token_val}}\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));"
+          ]}}]
+        },
+        {
+          "name": "Register push token (no auth) → 401",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/push-token",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"token\":\"foo\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 401', () => pm.response.to.have.status(401));"
+          ]}}]
+        },
+        {
+          "name": "Send notification to user (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/notifications/send-to-user",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "X-API-Key", "value": "{{api_key}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"user_id\":{{user_id}},\"title\":\"Alerta BluEye\",\"body\":\"Prueba\",\"data\":{\"type\":\"test\"}}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or 404', () => pm.expect([200,404,502]).to.include(pm.response.code));"
+          ]}}]
+        },
+        {
+          "name": "Broadcast (admin, legacy)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/notifications/send-all",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "X-API-Key", "value": "{{api_key}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"title\":\"Alerta BluEye\",\"body\":\"Prueba de notificación push\",\"data\":{\"type\":\"test\"}}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('200 or 404', () => pm.expect([200,404,502]).to.include(pm.response.code));"
+          ]}}]
+        },
+        {
+          "name": "Delete push token",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/v1/push-token",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\"token\":\"{{push_token_val}}\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "Feedback",
+      "item": [
+        {
+          "name": "Post feedback",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/feedback",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"rating\":5,\"message\":\"Excelente app\",\"email\":\"tester@blueeye.com\"}"}
+          },
+          "event": [{"listen": "test", "script": {"exec": [
+            "pm.test('status 201', () => pm.response.to.have.status(201));"
+          ]}}]
+        }
+      ]
+    }
+  ]
+}

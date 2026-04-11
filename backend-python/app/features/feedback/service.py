@@ -1,5 +1,19 @@
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+
+async def ensure_feedback_table(engine: AsyncEngine) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS feedback (
+                id         BIGSERIAL PRIMARY KEY,
+                rating     INT NOT NULL,
+                email      VARCHAR(255),
+                message    TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """))
+
 
 #POST
 async def upload_feedback(db: AsyncSession, rating: int, email: str | None, message: str):
